@@ -1,0 +1,10 @@
+{
+  "name": "zecvote",
+  "version": "1.0.0",
+  "description": "Private polls for student councils and communities on Zcash shielded memos (ZIP-321 ballots, viewing-key tally, public receipts)",
+  "type": "module",
+  "license": "MIT",
+  "scripts": { "test": "node --test test/*.mjs", "start": "node server.mjs" },
+  "engines": { "node": ">=18" },
+  "dependencies": {}
+}

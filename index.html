@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ZecVote — private polls on Zcash</title>
+<meta name="claude:search" content="ZecVote is a private voting app for student councils and small communities built on Zcash testnet. An organizer creates a poll with one-time ballot codes, voters get a ZIP-321 shielded payment request with the vote in the encrypted memo, and the organizer or auditors tally memos and publish anonymous receipts. Dark interface with amber accents, tabs for create, vote, tally and verify.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><span class="logo">ⓩ</span> ZecVote <small data-t="tagline">тайное голосование на Zcash</small></div>
+  <div class="right">
+    <span class="pill">testnet</span>
+    <button id="lang" class="ghost" title="Language">EN</button>
+  </div>
+</header>
+
+<nav id="tabs">
+  <button data-tab="create" class="on" data-t="tab_create">1. Создать</button>
+  <button data-tab="vote" data-t="tab_vote">2. Голосовать</button>
+  <button data-tab="tally" data-t="tab_tally">3. Подсчёт</button>
+  <button data-tab="verify" data-t="tab_verify">4. Проверить</button>
+  <button data-tab="how" data-t="tab_how">Как это работает</button>
+</nav>
+
+<main>
+<!-- ============ CREATE ============ -->
+<section id="create" class="tab on">
+  <div class="card">
+    <h2 data-t="create_h">Новое голосование</h2>
+    <p class="muted" data-t="create_p">Организатор (например, студсовет) задаёт вопрос и получает одноразовые коды бюллетеней. В публичный манифест попадают только хеши кодов.</p>
+    <div class="grid2">
+      <label><span data-t="f_title">Название</span><input id="c_title" value="Студсовет АЭК"></label>
+      <label><span data-t="f_closes">Закрывается</span><input id="c_closes" type="datetime-local"></label>
+    </div>
+    <label><span data-t="f_question">Вопрос</span><input id="c_question" value="На что потратить бюджет студсовета в январе?"></label>
+    <label><span data-t="f_options">Варианты (по одному в строке, 2–9)</span><textarea id="c_options" rows="4">Кофемашина в библиотеку
+Студенческий хакатон
+Абонементы в спортзал</textarea></label>
+    <div class="grid2">
+      <label><span data-t="f_voters">Сколько избирателей (кодов)</span><input id="c_voters" type="number" min="1" max="500" value="12"></label>
+      <label><span data-t="f_amount">Взнос за голос, TAZ</span><input id="c_amount" value="0.0001"></label>
+    </div>
+    <label><span data-t="f_address">Защищённый адрес организатора (Sapling или Unified, testnet)</span>
+      <input id="c_address" class="mono" value="ztestsapling10yy2ex5dcqkclhc7z7yrnjq2z6feyjad56ptwlfgmy77dmaqqrl9gyhprdx59qgmsnyfska2kez">
+      <small id="c_addr_info" class="muted"></small></label>
+    <button id="c_make" class="primary" data-t="b_create">Создать голосование</button>
+    <p id="c_err" class="err"></p>
+  </div>
+
+  <div id="c_out" class="card hidden">
+    <h2><span data-t="created_h">Голосование создано</span> · <code id="c_id"></code></h2>
+    <div class="split">
+      <div>
+        <p data-t="created_link">Ссылка для избирателей (без кодов, можно публиковать):</p>
+        <div class="row"><input id="c_link" class="mono" readonly><button id="c_copy" data-t="b_copy">Копировать</button></div>
+        <p class="muted" data-t="created_manifest">Манифест — публичное описание голосования. Его id — хеш содержимого, поэтому подменить вопрос или список незаметно нельзя.</p>
+        <div class="row">
+          <button id="c_dl" data-t="b_dl_manifest">Скачать манифест</button>
+          <button id="c_copym" data-t="b_copy_manifest">Копировать манифест</button>
+          <button id="c_print" data-t="b_print">Печать карточек</button>
+          <button id="c_go_vote" class="primary" data-t="b_go_vote">Открыть как избиратель →</button>
+        </div>
+      </div>
+      <div id="c_qr" class="qr"></div>
+    </div>
+    <h3 data-t="cards_h">Секретные коды бюллетеней</h3>
+    <p class="muted" data-t="cards_p">Раздайте по одной карточке каждому, кто имеет право голоса: например, перемешайте и вытяните из коробки. Так организатор не знает, чей код чей. Коды не сохраняются нигде, кроме этого браузера.</p>
+    <div id="c_cards" class="cards"></div>
+  </div>
+</section>
+
+<!-- ============ VOTE ============ -->
+<section id="vote" class="tab">
+  <div class="card" id="v_empty">
+    <h2 data-t="vote_h">Голосование</h2>
+    <p class="muted" data-t="vote_empty">Откройте ссылку голосования от организатора или вставьте манифест (JSON) сюда:</p>
+    <textarea id="v_manifest" rows="4" class="mono" placeholder='{"id":"...","question":"...", ...}'></textarea>
+    <button id="v_load" data-t="b_load">Загрузить</button>
+    <p id="v_err0" class="err"></p>
+  </div>
+  <div class="card hidden" id="v_poll">
+    <div class="meta"><span id="v_title"></span> · <code id="v_id"></code> · <span id="v_closes"></span> · <span id="v_elig"></span></div>
+    <h2 id="v_question"></h2>
+    <div id="v_options" class="options"></div>
+    <label><span data-t="f_token">Ваш секретный код с карточки</span><input id="v_token" class="mono big" placeholder="ABCDE-23456" autocomplete="off"></label>
+    <button id="v_make" class="primary" data-t="b_ballot">Сделать бюллетень</button>
+    <p id="v_err" class="err"></p>
+  </div>
+  <div class="card hidden" id="v_out">
+    <h2 data-t="ballot_h">Ваш бюллетень — это защищённый платёж</h2>
+    <div class="split">
+      <div>
+        <ol class="steps">
+          <li data-t="ballot_1">Откройте тестовый кошелёк Zcash с поддержкой ZIP-321 (Zashi, Zingo, YWallet) в режиме testnet.</li>
+          <li data-t="ballot_2">Отсканируйте QR или вставьте ссылку zcash:. Кошелёк покажет сумму и зашифрованное сообщение (memo) с вашим голосом.</li>
+          <li data-t="ballot_3">Отправьте с защищённого (shielded) баланса. В блокчейне не видно ни вас, ни суммы, ни голоса.</li>
+          <li data-t="ballot_4">Сохраните код: после подсчёта по нему можно проверить, что ваш голос учтён.</li>
+        </ol>
+        <div class="row"><input id="v_uri" class="mono" readonly><button id="v_copy" data-t="b_copy">Копировать</button></div>
+        <p><a id="v_open" class="button" href="#" data-t="b_open_wallet">Открыть в кошельке</a></p>
+        <details><summary data-t="ballot_memo">Что внутри memo</summary><pre id="v_memo" class="mono"></pre></details>
+      </div>
+      <div id="v_qr" class="qr"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ TALLY ============ -->
+<section id="tally" class="tab">
+  <div class="card">
+    <h2 data-t="tally_h">Подсчёт голосов</h2>
+    <p class="muted" data-t="tally_p">Организатор — или любой аудитор, которому дали ключ просмотра (viewing key) адреса, — выгружает входящие memo из кошелька и вставляет их сюда. Подходит обычный текст, JSON из zingo-cli или zcash-cli (memo в hex) или скопированные строки.</p>
+    <label><span data-t="f_manifest">Манифест голосования</span><textarea id="t_manifest" rows="3" class="mono"></textarea></label>
+    <label><span data-t="f_memos">Входящие memo из кошелька</span><textarea id="t_memos" rows="8" class="mono" placeholder="ZV1|a1b2c3d4e5|2|ABCDE-23456"></textarea></label>
+    <div class="row">
+      <button id="t_run" class="primary" data-t="b_tally">Подсчитать</button>
+      <button id="t_demo" class="ghost" data-t="b_demo">Демо: сгенерировать memo, как в выгрузке кошелька</button>
+    </div>
+    <p id="t_demo_note" class="note hidden" data-t="demo_note">Демо-данные: memo сгенерированы этим браузером так, как их показал бы кошелёк организатора. Настоящие голоса приходят защищёнными транзакциями testnet.</p>
+    <p id="t_err" class="err"></p>
+  </div>
+  <div class="card hidden" id="t_out">
+    <h2 id="t_q"></h2>
+    <div id="t_bars" class="bars"></div>
+    <div class="stats" id="t_stats"></div>
+    <div id="t_rej" class="rej"></div>
+    <h3 data-t="publish_h">Опубликовать результат</h3>
+    <p class="muted" data-t="publish_p">В результате нет кодов и адресов — только анонимные квитанции. Каждый избиратель найдёт свою, а любой может пересчитать итоги.</p>
+    <div class="row"><input id="t_link" class="mono" readonly><button id="t_copy" data-t="b_copy">Копировать</button><button id="t_dl" data-t="b_dl_result">Скачать JSON</button><button id="t_go_verify" class="primary" data-t="b_go_verify">Проверить свой голос →</button></div>
+    <details><summary data-t="receipts_h">Квитанции</summary><div id="t_receipts" class="receipts mono"></div></details>
+  </div>
+</section>
+
+<!-- ============ VERIFY ============ -->
+<section id="verify" class="tab">
+  <div class="card">
+    <h2 data-t="verify_h">Проверить результат и свой голос</h2>
+    <label><span data-t="f_result">Опубликованный результат (JSON или ссылка)</span><textarea id="r_json" rows="4" class="mono"></textarea></label>
+    <label><span data-t="f_token">Ваш секретный код с карточки</span><input id="r_token" class="mono big" placeholder="ABCDE-23456" autocomplete="off"></label>
+    <button id="r_run" class="primary" data-t="b_verify">Проверить</button>
+    <div id="r_out"></div>
+  </div>
+</section>
+
+<!-- ============ HOW ============ -->
+<section id="how" class="tab">
+  <div class="card prose" id="how_text"></div>
+</section>
+</main>
+
+<footer><span data-t="footer">Всё работает в браузере. Приложение ничего не отправляет на сервер и никогда не просит ключи расходования или seed-фразу.</span> · MIT · <a href="https://zips.z.cash/zip-0321" target="_blank" rel="noopener">ZIP-321</a></footer>
+
+<div id="print" class="print-only"></div>
+<script type="module" src="app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
